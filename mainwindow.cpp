@@ -10,15 +10,91 @@
 #include <QtCharts/QValueAxis>
 #include <QDebug>
 #include <algorithm> // For std::max
+#include <QStyleFactory> // For QStyleFactory
+#include <QApplication> // Required for qApp
 
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
     , m_currentStep(1)
     , m_currentPressure(0)
     , m_maxPressure(0)
-    , m_simulateData(false)
+    , m_simulateData(false) // 默认不使用模拟数据
     , m_highestPressureInStep4(0)
 {
+    // 应用全局样式表
+    QString styleSheet = R"(
+        QMainWindow {
+            background-color: #F4F4F4; /* Light grey background */
+        }
+        QWidget {
+            font-family: "Segoe UI", Arial, sans-serif;
+        }
+        QLabel#pageTitleLabel {
+            font-size: 20pt;
+            font-weight: bold;
+            color: #0078D4; /* Blue color for titles */
+            padding-bottom: 15px;
+            qproperty-alignment: 'AlignCenter';
+        }
+        QLabel {
+            font-size: 11pt;
+            color: #333333; /* Dark grey for text */
+        }
+        QLineEdit {
+            font-size: 10pt;
+            padding: 7px;
+            border: 1px solid #BDBDBD;
+            border-radius: 4px;
+            background-color: #FFFFFF;
+        }
+        QLineEdit:read-only {
+            background-color: #E9E9E9; /* Lighter grey for read-only */
+            color: #555555;
+        }
+        QProgressBar {
+            border: 1px solid #BDBDBD;
+            border-radius: 4px;
+            text-align: center;
+            font-size: 10pt;
+            color: #FFFFFF; /* White text on progress bar */
+            background-color: #E0E0E0; /* Background of the bar track */
+            min-height: 24px; /* Slightly taller progress bar */
+        }
+        QProgressBar::chunk {
+            background-color: #0078D4; /* Blue progress chunk */
+            border-radius: 3px;
+            margin: 1px;
+        }
+        QPushButton {
+            font-size: 11pt;
+            font-weight: bold;
+            padding: 10px 20px;
+            background-color: #0078D4;
+            color: white;
+            border: none;
+            border-radius: 4px;
+            min-height: 32px;
+        }
+        QPushButton:hover {
+            background-color: #005A9E; /* Darker blue on hover */
+        }
+        QPushButton:pressed {
+            background-color: #004C87; /* Even darker blue when pressed */
+        }
+        QChartView {
+            border: 1px solid #DCDCDC;
+            border-radius: 4px;
+        }
+        QToolTip {
+            font-size: 9pt;
+            color: #ffffff;
+            background-color: #555555;
+            border: 1px solid #555555;
+            border-radius: 3px;
+        }
+    )";
+    qApp->setStyleSheet(styleSheet);
+
     // 获取新的ID和采集总ID
     m_currentId = DatabaseManager::instance().getNewId();
     m_currentCollectionId = DatabaseManager::instance().getCurrentCollectionId();
@@ -57,8 +133,9 @@ MainWindow::MainWindow(QWidget *parent)
     setCurrentStep(1); // This will set m_currentStep and call findChilds
     
     // 设置窗口标题
-    setWindowTitle("止血带数据采集程序");
-    
+    setWindowTitle("止血带数据采集软件");
+    setMinimumSize(800, 700); // 设置窗口最小尺寸
+
     // 确保所有计时器开始
     m_timerUpdateTimer->start();
     m_dataRecordTimer->start();
@@ -88,8 +165,8 @@ void MainWindow::updateTimer()
     // 更新显示 - 无条件更新，不再检查是否变化
     if (m_timerEdit) {
         m_timerEdit->setText(timeText);
-        m_timerEdit->repaint(); // 强制立即重绘
-        QApplication::processEvents(); // 确保UI更新
+        // m_timerEdit->repaint(); // Repaint is usually not needed, Qt handles it.
+        // QApplication::processEvents(); // Avoid processEvents if possible.
     }
     
     // 检查是否需要切换步骤
@@ -314,19 +391,17 @@ QWidget* MainWindow::createStep1Widget()
 {
     QWidget* widget = new QWidget();
     QVBoxLayout* layout = new QVBoxLayout(widget);
+    layout->setSpacing(20); // 增加布局间距
+    layout->setContentsMargins(25, 25, 25, 25); // 设置边距
     
     // 标题
     QLabel* titleLabel = new QLabel("固定止血带");
-    QFont titleFont = titleLabel->font();
-    titleFont.setPointSize(16);
-    titleFont.setBold(true);
-    titleLabel->setFont(titleFont);
-    titleLabel->setAlignment(Qt::AlignCenter);
+    titleLabel->setObjectName("pageTitleLabel"); // 应用样式表中的特定样式
     layout->addWidget(titleLabel);
     
     // 图片
     QLabel* imageLabel = new QLabel();
-    imageLabel->setPixmap(QPixmap(":/images/step1.png").scaled(400, 300, Qt::KeepAspectRatio));
+    imageLabel->setPixmap(QPixmap(":/images/step1.png").scaled(400, 300, Qt::KeepAspectRatio, Qt::SmoothTransformation)); // 使用平滑变换
     imageLabel->setAlignment(Qt::AlignCenter);
     layout->addWidget(imageLabel);
     
@@ -334,16 +409,20 @@ QWidget* MainWindow::createStep1Widget()
     QGridLayout* inputLayout = new QGridLayout();
     
     // 压力输入框
-    QLabel* pressureLabelText = new QLabel("当前压力:"); // Renamed to avoid conflict
+    QLabel* pressureLabelText = new QLabel("当前压力:");
     QLineEdit* pressureEdit = new QLineEdit("0 mmHg"); // Local variable
     pressureEdit->setObjectName("pressureEdit");
     pressureEdit->installEventFilter(this); 
     
+    QFont labelFont;
+    labelFont.setPointSize(11); // 统一标签字体大小
+    pressureLabelText->setFont(labelFont);
+    
     if (!m_simulateData) {
         pressureEdit->setReadOnly(false);
-        connect(pressureEdit, &QLineEdit::editingFinished, [this]() { // Capture this
-            if (!m_pressureEdit) return; // Safety check
-            QString text = m_pressureEdit->text(); // Use member m_pressureEdit
+        connect(pressureEdit, &QLineEdit::editingFinished, [this]() {
+            if (!m_pressureEdit) return;
+            QString text = m_pressureEdit->text();
             text.remove(" mmHg");
             bool ok;
             int pressure = text.toInt(&ok);
@@ -361,26 +440,26 @@ QWidget* MainWindow::createStep1Widget()
     }
     
     // 压力进度条 - 设置固定范围0-1000
-    QProgressBar* pressureBar = new QProgressBar(); // Local variable
+    QProgressBar* pressureBar = new QProgressBar();
     pressureBar->setObjectName("pressureBar");
     pressureBar->setMinimum(0);
     pressureBar->setMaximum(1000); 
     pressureBar->setValue(0);
     
     // 计时器
-    QLabel* timerLabelText = new QLabel("计时器总时长:"); // Renamed
+    QLabel* timerLabelText = new QLabel("计时器总时长:");
     QLineEdit* timerEdit = new QLineEdit("00:00:00"); // Local variable
     timerEdit->setObjectName("timerEdit");
     timerEdit->setReadOnly(true);
     
     // 采集总ID显示
-    QLabel* collectionIdLabelText = new QLabel("采集总ID:"); // Renamed
+    QLabel* collectionIdLabelText = new QLabel("采集总ID:");
     QLineEdit* collectionIdEdit = new QLineEdit(QString::number(m_currentCollectionId)); // Local
     collectionIdEdit->setObjectName("collectionIdEdit");
     collectionIdEdit->setReadOnly(true); 
     
     // ID显示
-    QLabel* idLabelText = new QLabel("数据ID:"); // Renamed
+    QLabel* idLabelText = new QLabel("数据ID:");
     QLineEdit* idEdit = new QLineEdit(QString::number(m_currentId)); // Local
     idEdit->setObjectName("idEdit");
     idEdit->setReadOnly(true); 
@@ -399,9 +478,9 @@ QWidget* MainWindow::createStep1Widget()
     
     if (!m_simulateData) {
         QPushButton* updateButton = new QPushButton("更新压力");
-        connect(updateButton, &QPushButton::clicked, [this]() { // Capture this
-            if (!m_pressureEdit) return; // Safety check
-            QString text = m_pressureEdit->text(); // Use member m_pressureEdit
+        connect(updateButton, &QPushButton::clicked, [this]() {
+            if (!m_pressureEdit) return;
+            QString text = m_pressureEdit->text();
             text.remove(" mmHg");
             bool ok;
             int pressure = text.toInt(&ok);
@@ -426,21 +505,20 @@ QWidget* MainWindow::createStep2Widget()
 {
     QWidget* widget = new QWidget();
     QVBoxLayout* layout = new QVBoxLayout(widget);
+    layout->setSpacing(20);
+    layout->setContentsMargins(25, 25, 25, 25);
     
     QLabel* titleLabel = new QLabel("旋压止血");
-    QFont titleFont = titleLabel->font();
-    titleFont.setPointSize(16);
-    titleFont.setBold(true);
-    titleLabel->setFont(titleFont);
-    titleLabel->setAlignment(Qt::AlignCenter);
+    titleLabel->setObjectName("pageTitleLabel");
     layout->addWidget(titleLabel);
     
     QLabel* imageLabel = new QLabel();
-    imageLabel->setPixmap(QPixmap(":/images/step2.png").scaled(400, 300, Qt::KeepAspectRatio));
+    imageLabel->setPixmap(QPixmap(":/images/step2.png").scaled(400, 300, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     imageLabel->setAlignment(Qt::AlignCenter);
     layout->addWidget(imageLabel);
     
     QGridLayout* inputLayout = new QGridLayout();
+    inputLayout->setSpacing(10);
     
     QLabel* pressureLabelText = new QLabel("当前压力:");
     QLineEdit* pressureEdit = new QLineEdit(QString::number(m_currentPressure) + " mmHg");
@@ -530,22 +608,21 @@ QWidget* MainWindow::createStep3Widget()
 {
     QWidget* widget = new QWidget();
     QVBoxLayout* layout = new QVBoxLayout(widget);
-
+    layout->setSpacing(20);
+    layout->setContentsMargins(25, 25, 25, 25);
+ 
     QLabel* titleLabel = new QLabel("自动气压止血");
-    QFont titleFont = titleLabel->font();
-    titleFont.setPointSize(16);
-    titleFont.setBold(true);
-    titleLabel->setFont(titleFont);
-    titleLabel->setAlignment(Qt::AlignCenter);
+    titleLabel->setObjectName("pageTitleLabel");
     layout->addWidget(titleLabel);
-
+ 
     QLabel* imageLabel = new QLabel();
-    imageLabel->setPixmap(QPixmap(":/images/step3.png").scaled(400, 300, Qt::KeepAspectRatio));
+    imageLabel->setPixmap(QPixmap(":/images/step3.png").scaled(400, 300, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     imageLabel->setAlignment(Qt::AlignCenter);
     layout->addWidget(imageLabel);
-
+ 
     QGridLayout* inputLayout = new QGridLayout();
-
+    inputLayout->setSpacing(10);
+ 
     QLabel* pressureLabelText = new QLabel("当前压力:");
     QLineEdit* pressureEdit = new QLineEdit(QString::number(m_currentPressure) + " mmHg");
     pressureEdit->setObjectName("pressureEdit");
@@ -634,23 +711,26 @@ QWidget* MainWindow::createStep4Widget()
 {
     QWidget* widget = new QWidget();
     QVBoxLayout* layout = new QVBoxLayout(widget);
-
+    layout->setSpacing(15); // Adjusted spacing for this page
+    layout->setContentsMargins(25, 25, 25, 25);
+ 
     QLabel* titleLabel = new QLabel("压力监测");
-    QFont titleFont = titleLabel->font();
-    titleFont.setPointSize(16);
-    titleFont.setBold(true);
-    titleLabel->setFont(titleFont);
-    titleLabel->setAlignment(Qt::AlignCenter);
+    titleLabel->setObjectName("pageTitleLabel");
     layout->addWidget(titleLabel);
-
+ 
     QLabel* imageLabel = new QLabel();
-    imageLabel->setPixmap(QPixmap(":/images/step4.png").scaled(400, 300, Qt::KeepAspectRatio));
+    imageLabel->setPixmap(QPixmap(":/images/step4.png").scaled(350, 250, Qt::KeepAspectRatio, Qt::SmoothTransformation)); // Slightly smaller image
     imageLabel->setAlignment(Qt::AlignCenter);
     layout->addWidget(imageLabel);
-
+ 
     QGridLayout* inputLayout = new QGridLayout();
-
+    inputLayout->setSpacing(10);
+ 
     QLabel* pressureLabelText = new QLabel("当前压力:");
+    QFont labelFont; // Declare labelFont
+    labelFont.setPointSize(11); // Initialize labelFont
+    pressureLabelText->setFont(labelFont);
+
     QLineEdit* pressureEdit = new QLineEdit(QString::number(m_currentPressure) + " mmHg");
     pressureEdit->setObjectName("pressureEdit");
     pressureEdit->installEventFilter(this);
@@ -681,22 +761,25 @@ QWidget* MainWindow::createStep4Widget()
         pressureEdit->setReadOnly(true);
     }
     // m_pressureBar is not used in step 4, so no need to assign/find it.
-
+ 
     QLabel* timerLabelText = new QLabel("计时器总时长:");
+    timerLabelText->setFont(labelFont);
     QLineEdit* timerEdit = new QLineEdit("00:00:00");
     timerEdit->setObjectName("timerEdit");
     timerEdit->setReadOnly(true);
-
+ 
     QLabel* collectionIdLabelText = new QLabel("采集总ID:");
+    collectionIdLabelText->setFont(labelFont);
     QLineEdit* collectionIdEdit = new QLineEdit(QString::number(m_currentCollectionId));
     collectionIdEdit->setObjectName("collectionIdEdit");
     collectionIdEdit->setReadOnly(true);
-
+ 
     QLabel* idLabelText = new QLabel("数据ID:");
+    idLabelText->setFont(labelFont);
     QLineEdit* idEdit = new QLineEdit(QString::number(m_currentId));
     idEdit->setObjectName("idEdit");
     idEdit->setReadOnly(true);
-
+ 
     inputLayout->addWidget(pressureLabelText, 0, 0);
     inputLayout->addWidget(pressureEdit, 0, 1);
     inputLayout->addWidget(timerLabelText, 1, 0);
@@ -752,7 +835,7 @@ QWidget* MainWindow::createStep4Widget()
     
     m_chartView = new QChartView(chart);
     m_chartView->setRenderHint(QPainter::Antialiasing);
-    m_chartView->setMinimumHeight(300);
+    m_chartView->setMinimumHeight(250); // Adjusted chart height
     
     layout->addWidget(m_chartView);
     
