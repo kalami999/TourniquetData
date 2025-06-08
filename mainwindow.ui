@@ -1,0 +1,452 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<ui version="4.0">
+ <class>MainWindow</class>
+ <widget class="QMainWindow" name="MainWindow">
+  <property name="geometry">
+   <rect>
+    <x>0</x>
+    <y>0</y>
+    <width>800</width>
+    <height>600</height>
+   </rect>
+  </property>
+  <property name="windowTitle">
+   <string>MainWindow</string>
+  </property>
+  <widget class="QWidget" name="centralwidget">
+   <layout class="QVBoxLayout" name="verticalLayout_central">
+    <item>
+     <widget class="QStackedWidget" name="stackedWidget">
+      <property name="currentIndex">
+       <number>0</number>
+      </property>
+      <widget class="QWidget" name="step1Page">
+       <layout class="QVBoxLayout" name="verticalLayout_s1">
+        <item>
+         <widget class="QLabel" name="step1TitleLabel">
+          <property name="text">
+           <string>固定止血带</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="step1ImageLabel">
+          <property name="text">
+           <string/>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <layout class="QGridLayout" name="gridLayout_s1">
+          <item row="0" column="0">
+           <widget class="QLabel" name="label_s1_pressure_text">
+            <property name="text">
+             <string>当前压力:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QLineEdit" name="pressureEdit"/>
+          </item>
+          <item row="1" column="0" colspan="2">
+           <widget class="QProgressBar" name="pressureBar">
+            <property name="value">
+             <number>0</number>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget class="QLabel" name="label_s1_timer_text">
+            <property name="text">
+             <string>计时器总时长:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="1">
+           <widget class="QLineEdit" name="timerEdit"/>
+          </item>
+          <item row="3" column="0">
+           <widget class="QLabel" name="label_s1_collid_text">
+            <property name="text">
+             <string>采集总ID:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="1">
+           <widget class="QLineEdit" name="collectionIdEdit"/>
+          </item>
+          <item row="4" column="0">
+           <widget class="QLabel" name="label_s1_id_text">
+            <property name="text">
+             <string>数据ID:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="1">
+           <widget class="QLineEdit" name="idEdit"/>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QPushButton" name="step1UpdateButton">
+          <property name="text">
+           <string>更新压力</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="step1CompleteButton">
+          <property name="text">
+           <string>已完成</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="verticalSpacer_s1">
+          <property name="orientation">
+           <enum>Qt::Vertical</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>20</width>
+            <height>40</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </widget>
+      <widget class="QWidget" name="step2Page">
+       <layout class="QVBoxLayout" name="verticalLayout_s2">
+        <item>
+         <widget class="QLabel" name="step2TitleLabel">
+          <property name="text">
+           <string>旋压止血</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="step2ImageLabel">
+          <property name="text">
+           <string/>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <layout class="QGridLayout" name="gridLayout_s2">
+          <item row="0" column="0">
+           <widget class="QLabel" name="label_s2_pressure_text">
+            <property name="text">
+             <string>当前压力:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QLineEdit" name="pressureEdit"/>
+          </item>
+          <item row="1" column="0" colspan="2">
+           <widget class="QProgressBar" name="pressureBar">
+            <property name="value">
+             <number>0</number>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget class="QLabel" name="label_s2_timer_text">
+            <property name="text">
+             <string>计时器总时长:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="1">
+           <widget class="QLineEdit" name="timerEdit"/>
+          </item>
+          <item row="3" column="0">
+           <widget class="QLabel" name="label_s2_collid_text">
+            <property name="text">
+             <string>采集总ID:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="1">
+           <widget class="QLineEdit" name="collectionIdEdit"/>
+          </item>
+          <item row="4" column="0">
+           <widget class="QLabel" name="label_s2_id_text">
+            <property name="text">
+             <string>数据ID:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="1">
+           <widget class="QLineEdit" name="idEdit"/>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QLabel" name="step2InfoLabel">
+          <property name="text">
+           <string>当压力达到1000 mmHg时自动进入下一步</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="step2UpdateButton">
+          <property name="text">
+           <string>更新压力</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="verticalSpacer_s2">
+          <property name="orientation">
+           <enum>Qt::Vertical</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>20</width>
+            <height>40</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </widget>
+      <widget class="QWidget" name="step3Page">
+       <layout class="QVBoxLayout" name="verticalLayout_s3">
+        <item>
+         <widget class="QLabel" name="step3TitleLabel">
+          <property name="text">
+           <string>自动气压止血</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="step3ImageLabel">
+          <property name="text">
+           <string/>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <layout class="QGridLayout" name="gridLayout_s3">
+          <item row="0" column="0">
+           <widget class="QLabel" name="label_s3_pressure_text">
+            <property name="text">
+             <string>当前压力:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QLineEdit" name="pressureEdit"/>
+          </item>
+          <item row="1" column="0" colspan="2">
+           <widget class="QProgressBar" name="pressureBar">
+            <property name="value">
+             <number>0</number>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="0">
+           <widget class="QLabel" name="label_s3_timer_text">
+            <property name="text">
+             <string>计时器总时长:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="1">
+           <widget class="QLineEdit" name="timerEdit"/>
+          </item>
+          <item row="3" column="0">
+           <widget class="QLabel" name="label_s3_collid_text">
+            <property name="text">
+             <string>采集总ID:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="1">
+           <widget class="QLineEdit" name="collectionIdEdit"/>
+          </item>
+          <item row="4" column="0">
+           <widget class="QLabel" name="label_s3_id_text">
+            <property name="text">
+             <string>数据ID:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="4" column="1">
+           <widget class="QLineEdit" name="idEdit"/>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QLabel" name="step3InfoLabel">
+          <property name="text">
+           <string>当压力达到2000 mmHg时自动进入下一步</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="step3UpdateButton">
+          <property name="text">
+           <string>更新压力</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <spacer name="verticalSpacer_s3">
+          <property name="orientation">
+           <enum>Qt::Vertical</enum>
+          </property>
+          <property name="sizeHint" stdset="0">
+           <size>
+            <width>20</width>
+            <height>40</height>
+           </size>
+          </property>
+         </spacer>
+        </item>
+       </layout>
+      </widget>
+      <widget class="QWidget" name="step4Page">
+       <layout class="QVBoxLayout" name="verticalLayout_s4">
+        <item>
+         <widget class="QLabel" name="step4TitleLabel">
+          <property name="text">
+           <string>压力监测</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="step4ImageLabel">
+          <property name="text">
+           <string/>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <layout class="QGridLayout" name="gridLayout_s4">
+          <item row="0" column="0">
+           <widget class="QLabel" name="label_s4_pressure_text">
+            <property name="text">
+             <string>当前压力:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="0" column="1">
+           <widget class="QLineEdit" name="pressureEdit"/>
+          </item>
+          <item row="1" column="0">
+           <widget class="QLabel" name="label_s4_timer_text">
+            <property name="text">
+             <string>计时器总时长:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="1" column="1">
+           <widget class="QLineEdit" name="timerEdit"/>
+          </item>
+          <item row="2" column="0">
+           <widget class="QLabel" name="label_s4_collid_text">
+            <property name="text">
+             <string>采集总ID:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="2" column="1">
+           <widget class="QLineEdit" name="collectionIdEdit"/>
+          </item>
+          <item row="3" column="0">
+           <widget class="QLabel" name="label_s4_id_text">
+            <property name="text">
+             <string>数据ID:</string>
+            </property>
+           </widget>
+          </item>
+          <item row="3" column="1">
+           <widget class="QLineEdit" name="idEdit"/>
+          </item>
+         </layout>
+        </item>
+        <item>
+         <widget class="QPushButton" name="step4UpdateButton">
+          <property name="text">
+           <string>更新压力</string>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QWidget" name="chartAreaWidget" native="true">
+          <layout class="QVBoxLayout" name="chartAreaLayout"/>
+         </widget>
+        </item>
+        <item>
+         <widget class="QLabel" name="step4InfoLabel">
+          <property name="text">
+           <string>当压力减少50%时会提示检查止血效果</string>
+          </property>
+          <property name="alignment">
+           <set>Qt::AlignCenter</set>
+          </property>
+         </widget>
+        </item>
+        <item>
+         <widget class="QPushButton" name="step4EndButton">
+          <property name="text">
+           <string>结束采集</string>
+          </property>
+         </widget>
+        </item>
+       </layout>
+      </widget>
+     </widget>
+    </item>
+   </layout>
+  </widget>
+  <widget class="QMenuBar" name="menubar">
+   <property name="geometry">
+    <rect>
+     <x>0</x>
+     <y>0</y>
+     <width>800</width>
+     <height>21</height>
+    </rect>
+   </property>
+  </widget>
+  <widget class="QStatusBar" name="statusbar"/>
+ </widget>
+ <resources>
+  <include location="resources.qrc"/>
+ </resources>
+ <connections/>
+</ui>

@@ -13,15 +13,22 @@
 #include <QStyleFactory> // For QStyleFactory
 #include <QApplication> // Required for qApp
 
+/**
+ * @brief Constructor for the MainWindow class.
+ * 
+ * Initializes the UI, timers, database connection, and sets up the initial state
+ * of the application.
+ * @param parent The parent widget.
+ */
 MainWindow::MainWindow(QWidget *parent)
     : QMainWindow(parent)
-    , m_currentStep(1)
-    , m_currentPressure(0)
-    , m_maxPressure(0)
-    , m_simulateData(false) // 默认不使用模拟数据
-    , m_highestPressureInStep4(0)
+    , m_currentStep(1)          // Initialize current step to 1.
+    , m_currentPressure(0)      // Initialize current pressure to 0.
+    , m_maxPressure(0)          // Initialize max pressure to 0.
+    , m_simulateData(false)     // Default to not simulating data.
+    , m_highestPressureInStep4(0) // Initialize highest pressure in step 4 to 0.
 {
-    // 应用全局样式表
+    // Apply a global stylesheet for a consistent look and feel.
     QString styleSheet = R"(
         QMainWindow {
             background-color: #F4F4F4; /* Light grey background */
@@ -93,335 +100,420 @@ MainWindow::MainWindow(QWidget *parent)
             border-radius: 3px;
         }
     )";
+    // Set the stylesheet for the entire application.
     qApp->setStyleSheet(styleSheet);
 
-    // 获取新的ID和采集总ID
+    // Get initial ID and collection ID from the database manager.
     m_currentId = DatabaseManager::instance().getNewId();
     m_currentCollectionId = DatabaseManager::instance().getCurrentCollectionId();
     
-    // 创建计时器并启动 - 在创建UI之前初始化计时器
+    // Record the start time for the timer.
     m_startTime = QTime::currentTime();
     
-    // 计时器更新定时器 - 修改更新频率为1秒
+    // Initialize the timer for updating the UI timer display (every 1 second).
     m_timerUpdateTimer = new QTimer(this);
-    m_timerUpdateTimer->setInterval(1000); // 设置为1秒
+    m_timerUpdateTimer->setInterval(1000); // 1-second interval.
     connect(m_timerUpdateTimer, &QTimer::timeout, this, &MainWindow::updateTimer);
     
-    // 数据记录定时器 (10s记录一次数据)
+    // Initialize the timer for recording data to the database (every 10 seconds).
     m_dataRecordTimer = new QTimer(this);
-    m_dataRecordTimer->setInterval(10000); // 确保每10秒记录一次
+    m_dataRecordTimer->setInterval(10000); // 10-second interval.
     connect(m_dataRecordTimer, &QTimer::timeout, this, &MainWindow::recordData);
     
-    // 压力更新定时器 (仅用于模拟)
+    // Initialize the timer for simulating pressure updates, if enabled.
     if (m_simulateData) {
         m_pressureUpdateTimer = new QTimer(this);
-        m_pressureUpdateTimer->setInterval(1000);
+        m_pressureUpdateTimer->setInterval(1000); // 1-second interval for simulation.
         connect(m_pressureUpdateTimer, &QTimer::timeout, this, &MainWindow::updatePressure);
     }
     
-    // 创建堆叠部件
+    // Create the QStackedWidget to hold the different step pages.
     m_stackedWidget = new QStackedWidget(this);
+    // Set the stacked widget as the central widget of the main window.
     setCentralWidget(m_stackedWidget);
     
-    // 创建4个步骤的页面
+    // Create and add the widgets for each of the 4 steps to the stacked widget.
     m_stackedWidget->addWidget(createStep1Widget());
     m_stackedWidget->addWidget(createStep2Widget());
     m_stackedWidget->addWidget(createStep3Widget());
     m_stackedWidget->addWidget(createStep4Widget());
     
-    // 设置初始页面并初始化其控件 pointers and values
-    setCurrentStep(1); // This will set m_currentStep and call findChilds
+    // Set the initial step to 1. This also initializes UI pointers for the first page.
+    setCurrentStep(1); 
     
-    // 设置窗口标题
+    // Set the main window title.
     setWindowTitle("止血带数据采集软件");
-    setMinimumSize(800, 700); // 设置窗口最小尺寸
+    // Set the minimum size for the main window.
+    setMinimumSize(800, 700);
 
-    // 确保所有计时器开始
+    // Start all configured timers.
     m_timerUpdateTimer->start();
     m_dataRecordTimer->start();
     if (m_simulateData) {
         m_pressureUpdateTimer->start();
     }
     
-    // 立即更新计时器显示 (setCurrentStep already updates it)
-    // updateTimer(); 
-    
-    // 立即记录第一条数据
+    // Record the initial data point.
     recordData();
 }
 
+/**
+ * @brief Destructor for the MainWindow.
+ * 
+ * Currently empty as Qt's parent-child mechanism handles deletion of child widgets.
+ * Timers are also QObjects and will be handled.
+ */
 MainWindow::~MainWindow()
 {
+    // Destructor body (currently empty).
 }
 
+/**
+ * @brief Updates the timer display on the UI.
+ * 
+ * Calculates the elapsed time since the collection started and updates the
+ * timer QLineEdit. Also checks for automatic step transitions.
+ */
 void MainWindow::updateTimer()
 {
-    // 计算从开始到现在的时间
+    // Calculate elapsed time in milliseconds.
     int elapsed = m_startTime.msecsTo(QTime::currentTime());
+    // Convert milliseconds to QTime for formatting.
     QTime time(0, 0, 0);
     time = time.addMSecs(elapsed);
+    // Format the time as hh:mm:ss.
     QString timeText = time.toString("hh:mm:ss");
     
-    // 更新显示 - 无条件更新，不再检查是否变化
+    // Update the timer display if the m_timerEdit pointer is valid.
     if (m_timerEdit) {
         m_timerEdit->setText(timeText);
-        // m_timerEdit->repaint(); // Repaint is usually not needed, Qt handles it.
-        // QApplication::processEvents(); // Avoid processEvents if possible.
     }
     
-    // 检查是否需要切换步骤
+    // Check for conditions that trigger an automatic step transition.
     checkStepTransition();
 }
 
-// 添加一个辅助函数检查数据库连接
+/**
+ * @brief Checks the database connection.
+ * 
+ * If the database connection is not valid or not open, it attempts to reinitialize it.
+ */
 void MainWindow::checkDatabaseConnection()
 {
-    // 确保数据库连接有效
+    // Check if the default database connection is valid and open.
     if (!QSqlDatabase::database().isValid() || !QSqlDatabase::database().isOpen()) {
-        // 尝试重新初始化数据库
+        // If not, attempt to reinitialize the database.
         DatabaseManager::instance().initDatabase();
+        // Log that the connection was re-established.
         qDebug() << "Database connection reestablished";
     }
 }
 
+/**
+ * @brief Records the current data (pressure, step, time) to the database.
+ * 
+ * Also updates the displayed data ID and updates the pressure chart if in step 4.
+ */
 void MainWindow::recordData()
 {
-    // 检查数据库连接
+    // Ensure the database connection is active.
     checkDatabaseConnection();
     
-    // 获取当前时间
+    // Get the current date and time as a string.
     QString timeStr = QDateTime::currentDateTime().toString("yyyy-MM-dd hh:mm:ss");
     
-    // 记录数据 - 添加采集总ID
+    // Record the data using the DatabaseManager.
     bool success = DatabaseManager::instance().recordData(
-        m_currentId,
-        m_currentCollectionId,
-        timeStr,
-        m_currentStep,
-        m_currentPressure
+        m_currentId,            // Current data record ID.
+        m_currentCollectionId,  // Current collection session ID.
+        timeStr,                // Current timestamp.
+        m_currentStep,          // Current step number.
+        m_currentPressure       // Current pressure value.
     );
     
+    // If data recording was successful.
     if (success) {
-        // 更新ID
+        // Get a new ID for the next data record.
         m_currentId = DatabaseManager::instance().getNewId();
+        // Update the ID display if the m_idEdit pointer is valid.
         if (m_idEdit) {
             m_idEdit->setText(QString::number(m_currentId));
         }
         
-        // 第四步更新图表
+        // If in step 4, update the pressure chart.
         if (m_currentStep == 4) {
             updatePressureChart();
         }
     } else {
+        // Log an error if data recording failed.
         qDebug() << "Failed to record data at step:" << m_currentStep;
     }
 }
 
+/**
+ * @brief Simulates pressure changes if m_simulateData is true.
+ * 
+ * The pressure change logic varies based on the current step.
+ * Updates the pressure display and progress bar.
+ */
 void MainWindow::updatePressure()
 {
-    // 模拟压力变化
+    // Only simulate if the flag is set.
     if (m_simulateData) {
+        // Pressure simulation logic based on the current step.
         if (m_currentStep == 1) {
-            // 在第一步，压力缓慢增加
+            // Step 1: Pressure slowly increases, capped at 800.
             m_currentPressure += QRandomGenerator::global()->bounded(50);
             if (m_currentPressure > 800) m_currentPressure = 800;
         } else if (m_currentStep == 2) {
-            // 在第二步，压力增加到1000以上
+            // Step 2: Pressure increases towards 1000+, capped at 1200.
             m_currentPressure += QRandomGenerator::global()->bounded(100);
             if (m_currentPressure > 1200) m_currentPressure = 1200;
         } else if (m_currentStep == 3) {
-            // 在第三步，压力增加到2000以上
+            // Step 3: Pressure increases towards 2000+, capped at 2200.
             m_currentPressure += QRandomGenerator::global()->bounded(150);
             if (m_currentPressure > 2200) m_currentPressure = 2200;
         } else if (m_currentStep == 4) {
-            // 在第四步，压力开始下降
+            // Step 4: Pressure may fluctuate and then decrease.
+            // Simulates a slight increase before a potential drop.
             if (m_currentPressure < 2300 && m_currentPressure < m_highestPressureInStep4 + 100 && QRandomGenerator::global()->bounded(100) > 30) { 
                  m_currentPressure += QRandomGenerator::global()->bounded(50);
             } else {
+                 // Simulates pressure drop.
                  m_currentPressure -= QRandomGenerator::global()->bounded(100);
-                 if (m_currentPressure < 0) m_currentPressure = 0;
+                 if (m_currentPressure < 0) m_currentPressure = 0; // Pressure cannot be negative.
             }
 
+            // Update the highest pressure recorded in step 4.
             if (m_currentPressure > m_highestPressureInStep4) {
                 m_highestPressureInStep4 = m_currentPressure;
             } else if (m_highestPressureInStep4 > 0 && m_currentPressure <= m_highestPressureInStep4 * 0.5 && m_currentPressure > 0) {
+                // If pressure drops by 50% or more, show an alert.
                 QMessageBox::information(this, "提示", "压力已减少50%，请检查止血效果!");
             }
         }
         
-        // 更新压力显示
+        // Update the pressure QLineEdit if it's valid.
         if(m_pressureEdit)
             m_pressureEdit->setText(QString::number(m_currentPressure) + " mmHg");
         
-        // 更新进度条 - 根据当前步骤设置不同的显示逻辑
+        // Update the pressure QProgressBar if it's valid.
         if (m_pressureBar) {
             if (m_currentStep == 3) { 
+                // Step 3 progress bar has a minimum value of 1000.
                 m_pressureBar->setValue(std::max(1000, m_currentPressure));
             } else { 
+                // Steps 1 and 2 progress bar shows current pressure directly.
                 m_pressureBar->setValue(m_currentPressure);
             }
         }
         
+        // Update the overall maximum pressure recorded.
         if (m_currentPressure > m_maxPressure) {
             m_maxPressure = m_currentPressure;
         }
     }
 }
 
+/**
+ * @brief Handles the completion of step 1.
+ * 
+ * Transitions the application to step 2.
+ */
 void MainWindow::step1Completed()
 {
-    // 第一步完成，进入第二步
+    // Set the current step to 2.
     setCurrentStep(2);
 }
 
+/**
+ * @brief Checks for conditions that trigger automatic transitions between steps.
+ * 
+ * - Step 2 to 3: If pressure >= 1000 mmHg.
+ * - Step 3 to 4: If pressure >= 2000 mmHg.
+ */
 void MainWindow::checkStepTransition()
 {
-    // 根据压力值检查是否需要进入下一步
+    // Check for transition from step 2 to step 3.
     if (m_currentStep == 2 && m_currentPressure >= 1000) {
         setCurrentStep(3);
-    } else if (m_currentStep == 3 && m_currentPressure >= 2000) {
+    } 
+    // Check for transition from step 3 to step 4.
+    else if (m_currentStep == 3 && m_currentPressure >= 2000) {
         setCurrentStep(4);
     }
 }
 
+/**
+ * @brief Handles manual updates to the pressure value from user input.
+ * @param pressureText The pressure value entered by the user as a string.
+ */
 void MainWindow::manualUpdatePressure(const QString& pressureText)
 {
+    // Create a mutable copy of the input string.
     QString text = pressureText;
+    // Remove " mmHg" suffix if present.
     text.remove(" mmHg");
-    bool ok;
+    bool ok; // Flag to check if conversion to integer was successful.
+    // Convert the text to an integer.
     int pressure = text.toInt(&ok);
+
+    // If conversion was successful.
     if (ok) {
+        // Update the current pressure.
         m_currentPressure = pressure;
         
-        if (m_pressureEdit) { // Ensure m_pressureEdit is valid
-             m_pressureEdit->setText(QString::number(m_currentPressure) + " mmHg"); // Update text field
+        // Update the pressure QLineEdit if it's valid.
+        if (m_pressureEdit) { 
+             m_pressureEdit->setText(QString::number(m_currentPressure) + " mmHg");
         }
 
+        // Update the pressure QProgressBar if it's valid.
         if (m_pressureBar) {
-            if (m_currentStep == 3) { 
+            if (m_currentStep == 3) {
+                // Step 3 progress bar has a minimum value of 1000.
                  m_pressureBar->setValue(std::max(1000, m_currentPressure));
             } else { 
+                // Steps 1 and 2 progress bar shows current pressure directly.
                 m_pressureBar->setValue(m_currentPressure);
             }
         }
 
+        // Update the overall maximum pressure.
         if (m_currentPressure > m_maxPressure) {
             m_maxPressure = m_currentPressure;
         }
+        // If in step 4, handle specific logic for this step.
         if (m_currentStep == 4) {
+            // Update highest pressure in step 4.
             if (m_currentPressure > m_highestPressureInStep4) {
                 m_highestPressureInStep4 = m_currentPressure;
-            } else if (m_highestPressureInStep4 > 0 && m_currentPressure <= m_highestPressureInStep4 * 0.5 && m_currentPressure > 0) {
+            } 
+            // Check for 50% pressure drop.
+            else if (m_highestPressureInStep4 > 0 && m_currentPressure <= m_highestPressureInStep4 * 0.5 && m_currentPressure > 0) {
                  QMessageBox::information(this, "提示", "压力已减少50%，请检查止血效果!");
             }
-             if (m_currentStep == 4) updatePressureChart(); // Update chart if in step 4
+            // Update the pressure chart.
+             if (m_currentStep == 4) updatePressureChart();
         }
         
+        // Check for automatic step transitions.
         checkStepTransition();
     }
 }
 
+/**
+ * @brief Resets the data collection process.
+ * 
+ * Stops and restarts the timer, resets pressure values, and gets a new data ID.
+ */
 void MainWindow::resetCollection()
 {
-    // 停止现有计时器
+    // Stop the UI timer if it's active.
     if (m_timerUpdateTimer->isActive()) {
         m_timerUpdateTimer->stop();
     }
     
-    // 重置计时器起始时间
+    // Reset the start time to the current time.
     m_startTime = QTime::currentTime();
     
-    // 重新启动计时器 - 设置为1秒步长
+    // Restart the UI timer with a 1-second interval.
     m_timerUpdateTimer->start(1000); 
     
-    // 重置压力
+    // Reset pressure values.
     m_currentPressure = 0;
     m_maxPressure = 0;
     m_highestPressureInStep4 = 0; 
     
-    // 获取新ID
+    // Get a new ID for the next data record.
     m_currentId = DatabaseManager::instance().getNewId();
     
-    // setCurrentStep(1) will be called by endCollection, which will refresh controls.
-    // If resetCollection is called independently, ensure controls are updated.
-    // For now, endCollection calls resetCollection then setCurrentStep(1).
-
-    // 立即更新计时器显示 - 强制更新
-    updateTimer(); // This will use m_timerEdit which should be set by subsequent setCurrentStep(1)
-    
-    // The following will be updated by setCurrentStep(1)
-    // if (m_collectionIdEdit) {
-    //     m_collectionIdEdit->setText(QString::number(m_currentCollectionId));
-    // }
-    // if (m_pressureEdit) {
-    //     m_pressureEdit->setText(QString::number(m_currentPressure) + " mmHg");
-    // }
-    // if (m_pressureBar) { 
-    //     m_pressureBar->setValue(m_currentPressure);
-    // }
+    // Force an immediate update of the timer display.
+    // The m_timerEdit pointer will be updated by the subsequent call to setCurrentStep(1) in endCollection.
+    updateTimer(); 
 }
 
+/**
+ * @brief Updates the pressure chart in step 4.
+ * 
+ * Appends the current pressure value to the chart series and adjusts axis ranges if needed.
+ */
 void MainWindow::updatePressureChart()
 {
-    // 在第四步更新图表
+    // Only update the chart if in step 4 and the series object is valid.
     if (m_currentStep == 4 && m_series) {
+        // Static variable to keep track of the time points on the X-axis.
         static int timePoint = 0;
+        // Append the current pressure at the new time point.
         m_series->append(timePoint++, m_currentPressure);
         
-        // 动态调整坐标轴 - 使用非过时的API
+        // Dynamically adjust the Y-axis (vertical) range.
         auto axes = m_chartView->chart()->axes(Qt::Vertical);
         if (!axes.isEmpty()) {
             QValueAxis *axisY = qobject_cast<QValueAxis*>(axes.first());
+            // If current pressure exceeds the Y-axis maximum, expand the axis.
             if (axisY && m_currentPressure > axisY->max()) {
-                axisY->setMax(m_currentPressure * 1.1);
+                axisY->setMax(m_currentPressure * 1.1); // Add a 10% margin.
             }
         }
         
+        // Dynamically adjust the X-axis (horizontal) range.
         axes = m_chartView->chart()->axes(Qt::Horizontal);
         if (!axes.isEmpty()) {
             QValueAxis *axisX = qobject_cast<QValueAxis*>(axes.first());
+            // If the current time point exceeds the X-axis maximum, expand the axis.
             if (axisX && timePoint > axisX->max()) {
-                axisX->setMax(timePoint + 10);
+                axisX->setMax(timePoint + 10); // Add a margin of 10 time points.
             }
         }
     }
 }
 
+/**
+ * @brief Creates the widget for Step 1: Fixed Tourniquet.
+ * @return A QWidget pointer to the created page.
+ */
 QWidget* MainWindow::createStep1Widget()
 {
+    // Create the main widget for this page.
     QWidget* widget = new QWidget();
+    // Create a vertical layout for the page.
     QVBoxLayout* layout = new QVBoxLayout(widget);
-    layout->setSpacing(20); // 增加布局间距
-    layout->setContentsMargins(25, 25, 25, 25); // 设置边距
+    layout->setSpacing(20); // Set spacing between widgets.
+    layout->setContentsMargins(25, 25, 25, 25); // Set margins around the layout.
     
-    // 标题
+    // Create and add the title label.
     QLabel* titleLabel = new QLabel("固定止血带");
-    titleLabel->setObjectName("pageTitleLabel"); // 应用样式表中的特定样式
+    titleLabel->setObjectName("pageTitleLabel"); // For CSS styling.
     layout->addWidget(titleLabel);
     
-    // 图片
+    // Create and add the image label.
     QLabel* imageLabel = new QLabel();
-    imageLabel->setPixmap(QPixmap(":/images/step1.png").scaled(400, 300, Qt::KeepAspectRatio, Qt::SmoothTransformation)); // 使用平滑变换
-    imageLabel->setAlignment(Qt::AlignCenter);
+    // Load and scale the image, maintaining aspect ratio and using smooth transformation.
+    imageLabel->setPixmap(QPixmap(":/images/step1.png").scaled(400, 300, Qt::KeepAspectRatio, Qt::SmoothTransformation));
+    imageLabel->setAlignment(Qt::AlignCenter); // Center the image.
     layout->addWidget(imageLabel);
     
-    // 输入区域
+    // Create a grid layout for input fields.
     QGridLayout* inputLayout = new QGridLayout();
     
-    // 压力输入框
+    // Pressure input field.
     QLabel* pressureLabelText = new QLabel("当前压力:");
-    QLineEdit* pressureEdit = new QLineEdit("0 mmHg"); // Local variable
-    pressureEdit->setObjectName("pressureEdit");
-    pressureEdit->installEventFilter(this); 
+    QLineEdit* pressureEdit = new QLineEdit("0 mmHg"); // Local variable for this page.
+    pressureEdit->setObjectName("pressureEdit"); // Used by setCurrentStep to find this control.
+    pressureEdit->installEventFilter(this); // Enable mouse wheel events.
     
+    // Set font for labels.
     QFont labelFont;
-    labelFont.setPointSize(11); // 统一标签字体大小
+    labelFont.setPointSize(11);
     pressureLabelText->setFont(labelFont);
     
+    // Configure pressure input based on whether data simulation is active.
     if (!m_simulateData) {
-        pressureEdit->setReadOnly(false);
+        pressureEdit->setReadOnly(false); // Allow manual input.
+        // Connect editingFinished signal to update pressure.
         connect(pressureEdit, &QLineEdit::editingFinished, [this]() {
-            if (!m_pressureEdit) return;
+            if (!m_pressureEdit) return; // Ensure the member pointer is valid.
             QString text = m_pressureEdit->text();
             text.remove(" mmHg");
             bool ok;
@@ -429,44 +521,46 @@ QWidget* MainWindow::createStep1Widget()
             if (ok) {
                 m_currentPressure = pressure;
                 if (m_currentPressure > m_maxPressure) m_maxPressure = m_currentPressure;
-                if(m_pressureBar) m_pressureBar->setValue(m_currentPressure);
+                if(m_pressureBar) m_pressureBar->setValue(m_currentPressure); // Update progress bar.
             }
+            // Ensure "mmHg" suffix is present.
             if (!m_pressureEdit->text().contains("mmHg")) {
                 m_pressureEdit->setText(text + " mmHg");
             }
         });
     } else {
-        pressureEdit->setReadOnly(true);
+        pressureEdit->setReadOnly(true); // Disable manual input during simulation.
     }
     
-    // 压力进度条 - 设置固定范围0-1000
-    QProgressBar* pressureBar = new QProgressBar();
-    pressureBar->setObjectName("pressureBar");
+    // Pressure progress bar.
+    QProgressBar* pressureBar = new QProgressBar(); // Local variable.
+    pressureBar->setObjectName("pressureBar"); // Used by setCurrentStep.
     pressureBar->setMinimum(0);
-    pressureBar->setMaximum(1000); 
+    pressureBar->setMaximum(1000); // Range for step 1.
     pressureBar->setValue(0);
     
-    // 计时器
+    // Timer display.
     QLabel* timerLabelText = new QLabel("计时器总时长:");
-    QLineEdit* timerEdit = new QLineEdit("00:00:00"); // Local variable
-    timerEdit->setObjectName("timerEdit");
+    QLineEdit* timerEdit = new QLineEdit("00:00:00"); // Local variable.
+    timerEdit->setObjectName("timerEdit"); // Used by setCurrentStep.
     timerEdit->setReadOnly(true);
     
-    // 采集总ID显示
+    // Collection ID display.
     QLabel* collectionIdLabelText = new QLabel("采集总ID:");
-    QLineEdit* collectionIdEdit = new QLineEdit(QString::number(m_currentCollectionId)); // Local
-    collectionIdEdit->setObjectName("collectionIdEdit");
+    QLineEdit* collectionIdEdit = new QLineEdit(QString::number(m_currentCollectionId)); // Local.
+    collectionIdEdit->setObjectName("collectionIdEdit"); // Used by setCurrentStep.
     collectionIdEdit->setReadOnly(true); 
     
-    // ID显示
+    // Data ID display.
     QLabel* idLabelText = new QLabel("数据ID:");
-    QLineEdit* idEdit = new QLineEdit(QString::number(m_currentId)); // Local
-    idEdit->setObjectName("idEdit");
+    QLineEdit* idEdit = new QLineEdit(QString::number(m_currentId)); // Local.
+    idEdit->setObjectName("idEdit"); // Used by setCurrentStep.
     idEdit->setReadOnly(true); 
     
+    // Add widgets to the grid layout.
     inputLayout->addWidget(pressureLabelText, 0, 0);
     inputLayout->addWidget(pressureEdit, 0, 1);
-    inputLayout->addWidget(pressureBar, 1, 0, 1, 2);
+    inputLayout->addWidget(pressureBar, 1, 0, 1, 2); // Span 2 columns.
     inputLayout->addWidget(timerLabelText, 2, 0);
     inputLayout->addWidget(timerEdit, 2, 1);
     inputLayout->addWidget(collectionIdLabelText, 3, 0);
@@ -474,10 +568,13 @@ QWidget* MainWindow::createStep1Widget()
     inputLayout->addWidget(idLabelText, 4, 0);
     inputLayout->addWidget(idEdit, 4, 1);
     
+    // Add the grid layout to the main page layout.
     layout->addLayout(inputLayout);
     
+    // Add "Update Pressure" button if not simulating data.
     if (!m_simulateData) {
         QPushButton* updateButton = new QPushButton("更新压力");
+        // Connect button click to update pressure.
         connect(updateButton, &QPushButton::clicked, [this]() {
             if (!m_pressureEdit) return;
             QString text = m_pressureEdit->text();
@@ -493,38 +590,51 @@ QWidget* MainWindow::createStep1Widget()
         layout->addWidget(updateButton);
     }
     
+    // Add "Completed" button.
     QPushButton* completeButton = new QPushButton("已完成");
     connect(completeButton, &QPushButton::clicked, this, &MainWindow::step1Completed);
     layout->addWidget(completeButton);
     
-    widget->setLayout(layout); // Set layout for the page widget
+    // Set the layout for the page widget.
+    widget->setLayout(layout);
     return widget;
 }
 
+/**
+ * @brief Creates the widget for Step 2: Spin Tourniquet.
+ * @return A QWidget pointer to the created page.
+ */
 QWidget* MainWindow::createStep2Widget()
 {
+    // Create the main widget for this page.
     QWidget* widget = new QWidget();
+    // Create a vertical layout for the page.
     QVBoxLayout* layout = new QVBoxLayout(widget);
     layout->setSpacing(20);
     layout->setContentsMargins(25, 25, 25, 25);
     
+    // Title label.
     QLabel* titleLabel = new QLabel("旋压止血");
     titleLabel->setObjectName("pageTitleLabel");
     layout->addWidget(titleLabel);
     
+    // Image label.
     QLabel* imageLabel = new QLabel();
     imageLabel->setPixmap(QPixmap(":/images/step2.png").scaled(400, 300, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     imageLabel->setAlignment(Qt::AlignCenter);
     layout->addWidget(imageLabel);
     
+    // Grid layout for input fields.
     QGridLayout* inputLayout = new QGridLayout();
     inputLayout->setSpacing(10);
     
+    // Pressure input.
     QLabel* pressureLabelText = new QLabel("当前压力:");
-    QLineEdit* pressureEdit = new QLineEdit(QString::number(m_currentPressure) + " mmHg");
+    QLineEdit* pressureEdit = new QLineEdit(QString::number(m_currentPressure) + " mmHg"); // Local.
     pressureEdit->setObjectName("pressureEdit");
     pressureEdit->installEventFilter(this);
 
+    // Configure pressure input based on simulation mode.
     if (!m_simulateData) {
         pressureEdit->setReadOnly(false);
         connect(pressureEdit, &QLineEdit::editingFinished, [this]() {
@@ -546,31 +656,37 @@ QWidget* MainWindow::createStep2Widget()
         pressureEdit->setReadOnly(true);
     }
     
-    QProgressBar* pressureBar = new QProgressBar();
+    // Pressure progress bar.
+    QProgressBar* pressureBar = new QProgressBar(); // Local.
     pressureBar->setObjectName("pressureBar");
     pressureBar->setMinimum(0);
-    pressureBar->setMaximum(1000); 
+    pressureBar->setMaximum(1000); // Range for step 2.
     pressureBar->setValue(m_currentPressure);
     
+    // Informational label for automatic transition.
     QLabel* infoLabel = new QLabel("当压力达到1000 mmHg时自动进入下一步");
     
+    // Add widgets to grid layout.
     inputLayout->addWidget(pressureLabelText, 0, 0);
     inputLayout->addWidget(pressureEdit, 0, 1);
     inputLayout->addWidget(pressureBar, 1, 0, 1, 2);
     inputLayout->addWidget(infoLabel, 2, 0, 1, 2);
     
+    // Timer display.
     QLabel* timerLabelText = new QLabel("计时器总时长:");
-    QLineEdit* timerEdit = new QLineEdit("00:00:00");
+    QLineEdit* timerEdit = new QLineEdit("00:00:00"); // Local.
     timerEdit->setObjectName("timerEdit");
     timerEdit->setReadOnly(true);
     
+    // Collection ID display.
     QLabel* collectionIdLabelText = new QLabel("采集总ID:");
-    QLineEdit* collectionIdEdit = new QLineEdit(QString::number(m_currentCollectionId));
+    QLineEdit* collectionIdEdit = new QLineEdit(QString::number(m_currentCollectionId)); // Local.
     collectionIdEdit->setObjectName("collectionIdEdit");
     collectionIdEdit->setReadOnly(true);
     
+    // Data ID display.
     QLabel* idLabelText = new QLabel("数据ID:");
-    QLineEdit* idEdit = new QLineEdit(QString::number(m_currentId));
+    QLineEdit* idEdit = new QLineEdit(QString::number(m_currentId)); // Local.
     idEdit->setObjectName("idEdit");
     idEdit->setReadOnly(true);
     
@@ -581,8 +697,10 @@ QWidget* MainWindow::createStep2Widget()
     inputLayout->addWidget(idLabelText, 5, 0);
     inputLayout->addWidget(idEdit, 5, 1);
     
+    // Add grid layout to page layout.
     layout->addLayout(inputLayout);
     
+    // "Update Pressure" button if not simulating.
     if (!m_simulateData) {
         QPushButton* updateButton = new QPushButton("更新压力");
         connect(updateButton, &QPushButton::clicked, [this]() {
@@ -596,38 +714,51 @@ QWidget* MainWindow::createStep2Widget()
                 if (m_currentPressure > m_maxPressure) m_maxPressure = m_currentPressure;
                 if(m_pressureBar) m_pressureBar->setValue(m_currentPressure);
             }
+            // Check for transition after manual update.
             checkStepTransition();
         });
         layout->addWidget(updateButton);
     }
+    // Set layout for the page.
     widget->setLayout(layout);
     return widget;
 }
 
+/**
+ * @brief Creates the widget for Step 3: Automatic Pneumatic Tourniquet.
+ * @return A QWidget pointer to the created page.
+ */
 QWidget* MainWindow::createStep3Widget()
 {
+    // Create main page widget.
     QWidget* widget = new QWidget();
+    // Create vertical layout.
     QVBoxLayout* layout = new QVBoxLayout(widget);
     layout->setSpacing(20);
     layout->setContentsMargins(25, 25, 25, 25);
  
+    // Title label.
     QLabel* titleLabel = new QLabel("自动气压止血");
     titleLabel->setObjectName("pageTitleLabel");
     layout->addWidget(titleLabel);
  
+    // Image label.
     QLabel* imageLabel = new QLabel();
     imageLabel->setPixmap(QPixmap(":/images/step3.png").scaled(400, 300, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     imageLabel->setAlignment(Qt::AlignCenter);
     layout->addWidget(imageLabel);
  
+    // Grid layout for inputs.
     QGridLayout* inputLayout = new QGridLayout();
     inputLayout->setSpacing(10);
  
+    // Pressure input.
     QLabel* pressureLabelText = new QLabel("当前压力:");
-    QLineEdit* pressureEdit = new QLineEdit(QString::number(m_currentPressure) + " mmHg");
+    QLineEdit* pressureEdit = new QLineEdit(QString::number(m_currentPressure) + " mmHg"); // Local.
     pressureEdit->setObjectName("pressureEdit");
     pressureEdit->installEventFilter(this);
 
+    // Configure pressure input.
     if (!m_simulateData) {
         pressureEdit->setReadOnly(false);
         connect(pressureEdit, &QLineEdit::editingFinished, [this]() {
@@ -639,6 +770,7 @@ QWidget* MainWindow::createStep3Widget()
             if (ok) {
                 m_currentPressure = pressure;
                 if (m_currentPressure > m_maxPressure) m_maxPressure = m_currentPressure;
+                // Update progress bar, ensuring value is at least 1000 for step 3.
                 if(m_pressureBar) m_pressureBar->setValue(std::max(1000, m_currentPressure));
             }
             if (!m_pressureEdit->text().contains("mmHg")) {
@@ -649,31 +781,37 @@ QWidget* MainWindow::createStep3Widget()
         pressureEdit->setReadOnly(true);
     }
 
-    QProgressBar* pressureBar = new QProgressBar();
+    // Pressure progress bar.
+    QProgressBar* pressureBar = new QProgressBar(); // Local.
     pressureBar->setObjectName("pressureBar");
-    pressureBar->setMinimum(1000); 
+    pressureBar->setMinimum(1000); // Range for step 3: 1000-2000.
     pressureBar->setMaximum(2000); 
-    pressureBar->setValue(std::max(1000, m_currentPressure));
+    pressureBar->setValue(std::max(1000, m_currentPressure)); // Initial value.
 
+    // Informational label.
     QLabel* infoLabel = new QLabel("当压力达到2000 mmHg时自动进入下一步");
 
+    // Add widgets to grid.
     inputLayout->addWidget(pressureLabelText, 0, 0);
     inputLayout->addWidget(pressureEdit, 0, 1);
     inputLayout->addWidget(pressureBar, 1, 0, 1, 2);
     inputLayout->addWidget(infoLabel, 2, 0, 1, 2);
 
+    // Timer display.
     QLabel* timerLabelText = new QLabel("计时器总时长:");
-    QLineEdit* timerEdit = new QLineEdit("00:00:00");
+    QLineEdit* timerEdit = new QLineEdit("00:00:00"); // Local.
     timerEdit->setObjectName("timerEdit");
     timerEdit->setReadOnly(true);
 
+    // Collection ID display.
     QLabel* collectionIdLabelText = new QLabel("采集总ID:");
-    QLineEdit* collectionIdEdit = new QLineEdit(QString::number(m_currentCollectionId));
+    QLineEdit* collectionIdEdit = new QLineEdit(QString::number(m_currentCollectionId)); // Local.
     collectionIdEdit->setObjectName("collectionIdEdit");
     collectionIdEdit->setReadOnly(true);
 
+    // Data ID display.
     QLabel* idLabelText = new QLabel("数据ID:");
-    QLineEdit* idEdit = new QLineEdit(QString::number(m_currentId));
+    QLineEdit* idEdit = new QLineEdit(QString::number(m_currentId)); // Local.
     idEdit->setObjectName("idEdit");
     idEdit->setReadOnly(true);
 
@@ -684,8 +822,10 @@ QWidget* MainWindow::createStep3Widget()
     inputLayout->addWidget(idLabelText, 5, 0);
     inputLayout->addWidget(idEdit, 5, 1);
 
+    // Add grid to page layout.
     layout->addLayout(inputLayout);
 
+    // "Update Pressure" button.
     if (!m_simulateData) {
         QPushButton* updateButton = new QPushButton("更新压力");
         connect(updateButton, &QPushButton::clicked, [this]() {
@@ -699,42 +839,55 @@ QWidget* MainWindow::createStep3Widget()
                 if (m_currentPressure > m_maxPressure) m_maxPressure = m_currentPressure;
                 if(m_pressureBar) m_pressureBar->setValue(std::max(1000, m_currentPressure));
             }
+            // Check for transition.
             checkStepTransition();
         });
         layout->addWidget(updateButton);
     }
+    // Set page layout.
     widget->setLayout(layout);
     return widget;
 }
 
+/**
+ * @brief Creates the widget for Step 4: Pressure Monitoring.
+ * @return A QWidget pointer to the created page.
+ */
 QWidget* MainWindow::createStep4Widget()
 {
+    // Create main page widget.
     QWidget* widget = new QWidget();
+    // Create vertical layout.
     QVBoxLayout* layout = new QVBoxLayout(widget);
-    layout->setSpacing(15); // Adjusted spacing for this page
+    layout->setSpacing(15); // Adjusted spacing.
     layout->setContentsMargins(25, 25, 25, 25);
  
+    // Title label.
     QLabel* titleLabel = new QLabel("压力监测");
     titleLabel->setObjectName("pageTitleLabel");
     layout->addWidget(titleLabel);
  
+    // Image label.
     QLabel* imageLabel = new QLabel();
-    imageLabel->setPixmap(QPixmap(":/images/step4.png").scaled(350, 250, Qt::KeepAspectRatio, Qt::SmoothTransformation)); // Slightly smaller image
+    imageLabel->setPixmap(QPixmap(":/images/step4.png").scaled(350, 250, Qt::KeepAspectRatio, Qt::SmoothTransformation)); // Smaller image.
     imageLabel->setAlignment(Qt::AlignCenter);
     layout->addWidget(imageLabel);
  
+    // Grid layout for inputs.
     QGridLayout* inputLayout = new QGridLayout();
     inputLayout->setSpacing(10);
  
+    // Pressure input.
     QLabel* pressureLabelText = new QLabel("当前压力:");
-    QFont labelFont; // Declare labelFont
-    labelFont.setPointSize(11); // Initialize labelFont
+    QFont labelFont; // Declare and initialize font for labels.
+    labelFont.setPointSize(11);
     pressureLabelText->setFont(labelFont);
 
-    QLineEdit* pressureEdit = new QLineEdit(QString::number(m_currentPressure) + " mmHg");
+    QLineEdit* pressureEdit = new QLineEdit(QString::number(m_currentPressure) + " mmHg"); // Local.
     pressureEdit->setObjectName("pressureEdit");
     pressureEdit->installEventFilter(this);
 
+    // Configure pressure input.
     if (!m_simulateData) {
         pressureEdit->setReadOnly(false);
         connect(pressureEdit, &QLineEdit::editingFinished, [this]() {
@@ -746,11 +899,13 @@ QWidget* MainWindow::createStep4Widget()
             if (ok) {
                 m_currentPressure = currentVal;
                 if (m_currentPressure > m_maxPressure) m_maxPressure = m_currentPressure;
+                // Step 4 specific pressure logic.
                 if (m_currentPressure > m_highestPressureInStep4) {
                     m_highestPressureInStep4 = m_currentPressure;
                 } else if (m_highestPressureInStep4 > 0 && m_currentPressure <= m_highestPressureInStep4 * 0.5 && m_currentPressure > 0) {
                     QMessageBox::information(this, "提示", "压力已减少50%，请检查止血效果!");
                 }
+                // Update chart.
                 updatePressureChart();
             }
             if (!m_pressureEdit->text().contains("mmHg")) {
@@ -760,26 +915,30 @@ QWidget* MainWindow::createStep4Widget()
     } else {
         pressureEdit->setReadOnly(true);
     }
-    // m_pressureBar is not used in step 4, so no need to assign/find it.
+    // Note: m_pressureBar is not used in step 4.
  
+    // Timer display.
     QLabel* timerLabelText = new QLabel("计时器总时长:");
     timerLabelText->setFont(labelFont);
-    QLineEdit* timerEdit = new QLineEdit("00:00:00");
+    QLineEdit* timerEdit = new QLineEdit("00:00:00"); // Local.
     timerEdit->setObjectName("timerEdit");
     timerEdit->setReadOnly(true);
  
+    // Collection ID display.
     QLabel* collectionIdLabelText = new QLabel("采集总ID:");
     collectionIdLabelText->setFont(labelFont);
-    QLineEdit* collectionIdEdit = new QLineEdit(QString::number(m_currentCollectionId));
+    QLineEdit* collectionIdEdit = new QLineEdit(QString::number(m_currentCollectionId)); // Local.
     collectionIdEdit->setObjectName("collectionIdEdit");
     collectionIdEdit->setReadOnly(true);
  
+    // Data ID display.
     QLabel* idLabelText = new QLabel("数据ID:");
     idLabelText->setFont(labelFont);
-    QLineEdit* idEdit = new QLineEdit(QString::number(m_currentId));
+    QLineEdit* idEdit = new QLineEdit(QString::number(m_currentId)); // Local.
     idEdit->setObjectName("idEdit");
     idEdit->setReadOnly(true);
  
+    // Add widgets to grid.
     inputLayout->addWidget(pressureLabelText, 0, 0);
     inputLayout->addWidget(pressureEdit, 0, 1);
     inputLayout->addWidget(timerLabelText, 1, 0);
@@ -789,8 +948,10 @@ QWidget* MainWindow::createStep4Widget()
     inputLayout->addWidget(idLabelText, 3, 0);
     inputLayout->addWidget(idEdit, 3, 1);
 
+    // Add grid to page layout.
     layout->addLayout(inputLayout);
 
+    // "Update Pressure" button.
     if (!m_simulateData) {
         QPushButton* updateButton = new QPushButton("更新压力");
         connect(updateButton, &QPushButton::clicked, [this]() {
@@ -802,93 +963,118 @@ QWidget* MainWindow::createStep4Widget()
             if (ok) {
                 m_currentPressure = currentVal;
                 if (m_currentPressure > m_maxPressure) m_maxPressure = m_currentPressure;
+                // Step 4 specific pressure logic.
                 if (m_currentPressure > m_highestPressureInStep4) {
                     m_highestPressureInStep4 = m_currentPressure;
                 } else if (m_highestPressureInStep4 > 0 && m_currentPressure <= m_highestPressureInStep4 * 0.5 && m_currentPressure > 0) {
                     QMessageBox::information(this, "提示", "压力已减少50%，请检查止血效果!");
                 }
+                // Update chart.
                 updatePressureChart();
             }
         });
         layout->addWidget(updateButton);
     }
     
+    // Create chart series.
     m_series = new QLineSeries();
     m_series->setName("压力曲线");
     
+    // Create chart and add series.
     QChart* chart = new QChart();
     chart->addSeries(m_series);
     chart->setTitle("压力监测图表");
     
+    // Create X-axis.
     QValueAxis *axisX = new QValueAxis();
     axisX->setTitleText("时间点");
-    axisX->setRange(0, 30);
+    axisX->setRange(0, 30); // Initial range.
     
+    // Create Y-axis.
     QValueAxis *axisY = new QValueAxis();
     axisY->setTitleText("压力 (mmHg)");
+    // Initial Y-axis range, considering max pressure.
     axisY->setRange(0, std::max(2500, m_maxPressure + 500));
     
+    // Add axes to chart and attach series.
     chart->addAxis(axisX, Qt::AlignBottom);
     chart->addAxis(axisY, Qt::AlignLeft);
     m_series->attachAxis(axisX);
     m_series->attachAxis(axisY);
     
+    // Create chart view.
     m_chartView = new QChartView(chart);
-    m_chartView->setRenderHint(QPainter::Antialiasing);
-    m_chartView->setMinimumHeight(250); // Adjusted chart height
+    m_chartView->setRenderHint(QPainter::Antialiasing); // Enable anti-aliasing.
+    m_chartView->setMinimumHeight(250); // Set minimum height for the chart.
     
+    // Add chart view to layout.
     layout->addWidget(m_chartView);
     
+    // Informational label for 50% drop.
     QLabel* infoLabel = new QLabel("当压力减少50%时会提示检查止血效果");
     layout->addWidget(infoLabel);
     
+    // "End Collection" button.
     QPushButton* endButton = new QPushButton("结束采集");
     connect(endButton, &QPushButton::clicked, this, &MainWindow::endCollection);
     layout->addWidget(endButton);
+    // Set page layout.
     widget->setLayout(layout);
     return widget;
 }
 
-// 修改事件过滤器实现，使其对所有压力输入框有效
+/**
+ * @brief Event filter to handle mouse wheel events on pressure input fields.
+ * 
+ * Allows adjusting the pressure value using the mouse wheel.
+ * @param watched The QObject that emitted the event.
+ * @param event The QEvent that occurred.
+ * @return True if the event was handled, false otherwise.
+ */
 bool MainWindow::eventFilter(QObject *watched, QEvent *event)
 {
+    // Check if the event is a mouse wheel event.
     if (event->type() == QEvent::Wheel) 
     {
-        // 检查是否是QLineEdit并且内容包含mmHg（表示这是压力输入框）
+        // Cast the watched object to QLineEdit.
         QLineEdit* lineEdit = qobject_cast<QLineEdit*>(watched);
+        // Check if it's a QLineEdit and its text contains "mmHg" (indicates a pressure field).
         if (lineEdit && lineEdit->text().contains("mmHg"))
         {
+            // Cast the event to QWheelEvent.
             QWheelEvent *wheelEvent = static_cast<QWheelEvent*>(event);
+            // Get the wheel delta (positive for up, negative for down).
             int delta = wheelEvent->angleDelta().y();
             
-            // 根据滚轮方向增加或减少压力值
+            // Adjust current pressure based on wheel direction.
             if (delta > 0) {
-                // 向上滚动，增加值
-                m_currentPressure += 50; // 每次增加50 mmHg
+                // Scroll up: increase pressure by 50.
+                m_currentPressure += 50;
             } else if (delta < 0) {
-                // 向下滚动，减少值
-                m_currentPressure = std::max(0, m_currentPressure - 50); // 最小为0
+                // Scroll down: decrease pressure by 50, minimum 0.
+                m_currentPressure = std::max(0, m_currentPressure - 50);
             }
             
-            // 更新显示
+            // Update the QLineEdit text.
             lineEdit->setText(QString::number(m_currentPressure) + " mmHg");
             
-            // 根据当前步骤更新进度条显示
-            if (m_pressureBar) { // Check if m_pressureBar is valid (not in step 4)
+            // Update the progress bar if it's valid (not null).
+            if (m_pressureBar) { 
                 if (m_currentStep == 3) {
-                    // 第3步时进度条范围为1000-2000
+                    // Step 3: progress bar min value is 1000.
                     m_pressureBar->setValue(std::max(1000, m_currentPressure));
                 } else {
-                    // 第1、2步直接显示当前值
+                    // Steps 1 & 2: show current pressure directly.
                     m_pressureBar->setValue(m_currentPressure);
                 }
             }
 
+            // Update overall max pressure.
             if (m_currentPressure > m_maxPressure) {
                 m_maxPressure = m_currentPressure;
             }
             
-            // 第四步更新图表和50%下降检测
+            // If in step 4, handle chart update and 50% drop detection.
             if (m_currentStep == 4) {
                 if (m_currentPressure > m_highestPressureInStep4) {
                     m_highestPressureInStep4 = m_currentPressure;
@@ -898,45 +1084,57 @@ bool MainWindow::eventFilter(QObject *watched, QEvent *event)
                 updatePressureChart();
             }
             
-            // 检查是否需要切换步骤
+            // Check for automatic step transitions.
             checkStepTransition();
             
-            return true; // 事件已处理
+            return true; // Event handled.
         }
     }
     
+    // Pass unhandled events to the base class.
     return QMainWindow::eventFilter(watched, event);
 }
 
+/**
+ * @brief Sets the current step of the application.
+ * 
+ * Updates the QStackedWidget to display the page for the given step,
+ * updates member pointers to the controls on the new page, and refreshes their values.
+ * @param step The step number to set (1-4).
+ */
 void MainWindow::setCurrentStep(int step)
 {
+    // Validate the step number.
     if (step >= 1 && step <= 4) {
-        m_currentStep = step;
+        m_currentStep = step; // Update the current step member.
+        // Set the current page in the QStackedWidget.
         m_stackedWidget->setCurrentIndex(step - 1);
         
+        // Get a pointer to the currently displayed page.
         QWidget* currentPage = m_stackedWidget->currentWidget();
         if (currentPage) {
+            // Find common controls on the current page by their object names.
+            // These object names must be set when the widgets are created.
             m_pressureEdit = currentPage->findChild<QLineEdit*>("pressureEdit");
-            // Step 4 does not have a "pressureBar" with that object name, so m_pressureBar might become null.
-            // This is fine as step 4 doesn't use m_pressureBar for display.
-            // For steps 1, 2, 3, it will find the respective progress bar.
             m_pressureBar = currentPage->findChild<QProgressBar*>("pressureBar"); 
             m_timerEdit = currentPage->findChild<QLineEdit*>("timerEdit");
             m_collectionIdEdit = currentPage->findChild<QLineEdit*>("collectionIdEdit");
             m_idEdit = currentPage->findChild<QLineEdit*>("idEdit");
 
-            // Refresh control values
+            // Refresh the values of the common controls.
             if (m_pressureEdit) {
                 m_pressureEdit->setText(QString::number(m_currentPressure) + " mmHg");
             }
-            if (m_pressureBar) { // Found a progress bar
+            if (m_pressureBar) { // If a progress bar is found on this page.
                 if (m_currentStep == 3) {
+                    // Step 3: progress bar min value is 1000.
                     m_pressureBar->setValue(std::max(1000, m_currentPressure));
-                } else { // Steps 1, 2
+                } else { // Steps 1, 2.
                     m_pressureBar->setValue(m_currentPressure);
                 }
             }
-            updateTimer(); // Refreshes m_timerEdit if found
+            // updateTimer() will refresh m_timerEdit if it's found.
+            updateTimer(); 
             if (m_collectionIdEdit) {
                 m_collectionIdEdit->setText(QString::number(m_currentCollectionId));
             }
@@ -945,20 +1143,23 @@ void MainWindow::setCurrentStep(int step)
             }
         }
 
+        // Specific logic for entering step 4.
         if (m_currentStep == 4) {
+            // Initialize highest pressure for 50% drop detection.
             m_highestPressureInStep4 = m_currentPressure; 
-            if (m_series) m_series->clear(); // Clear previous chart data for step 4
-            if (m_chartView) { // Reset chart axes if needed
+            // Clear any previous data from the chart series.
+            if (m_series) m_series->clear(); 
+            // Reset chart axes if the chart view is valid.
+            if (m_chartView) { 
                 QList<QAbstractAxis*> axes = m_chartView->chart()->axes();
                 for(QAbstractAxis* axis : axes) {
-                    if(axis->orientation() == Qt::Horizontal) axis->setRange(0,30);
-                    // Y axis range might need dynamic adjustment or reset based on m_maxPressure
-                    // For now, it's set in createStep4Widget, could be updated here too.
+                    if(axis->orientation() == Qt::Horizontal) axis->setRange(0,30); // Reset X-axis.
+                    // Y-axis range could be reset or adjusted here if needed.
                 }
             }
         }
         
-        // 更新窗口标题
+        // Update the window title to reflect the current step.
         QString stepTitle;
         switch (step) {
             case 1: stepTitle = "固定止血带"; break;
@@ -968,35 +1169,31 @@ void MainWindow::setCurrentStep(int step)
         }
         setWindowTitle("止血带数据采集程序 - " + stepTitle);
         
-        // 记录步骤切换数据
+        // Record data when the step changes.
         recordData();
-        
-        // 确保计时器在切换页面后立即更新 - 使用更长延迟确保UI先更新
-        // updateTimer() is already called above after finding controls.
-        // QTimer::singleShot(100, this, [this]() {
-        //     updateTimer();
-        //     if (m_timerEdit) {
-        //         m_timerEdit->repaint();
-        //     }
-        //     QApplication::processEvents();
-        // });
     }
 }
 
+/**
+ * @brief Ends the current data collection session.
+ * 
+ * Records the final data point, gets a new collection ID, resets the collection state,
+ * and returns to step 1.
+ */
 void MainWindow::endCollection()
 {
-    // 记录最后一条数据
+    // Record the last data point for the current collection.
     recordData();
     
-    // 获取新的采集总ID
+    // Get a new ID for the next collection session.
     m_currentCollectionId = DatabaseManager::instance().getNewCollectionId();
     
-    // 重置采集过程
+    // Reset the collection state (timers, pressure, etc.).
     resetCollection();
     
-    // 返回第一步
+    // Return to step 1.
     setCurrentStep(1);
     
-    // 确保计时器开始重新计时
+    // Ensure the timer display is updated immediately.
     QTimer::singleShot(0, this, &MainWindow::updateTimer);
 }
